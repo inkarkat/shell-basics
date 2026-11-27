@@ -1,10 +1,11 @@
 #!/bin/bash
+shopt -qs extglob
 
 printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-1|--single] [-d|--strip|-s|--split|-3|--split-all] [-n|--rename NEWNAME] [-o|--rebase TARGETDIR|-b|--basename] [-c|--splice INSERTION] [-f|--default EXT|-m|--modify EXT|-a|--add EXT] [--] FILENAME [DEFAULT-EXT] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[-1|--single] [-d|--strip|-s|--split|-3|--split-all] [-n|--rename NEWNAME] [-o|--rebase TARGETDIR|-b|--basename] [--unprefix PREFIX-GLOB] [--unsuffix SUFFIX-GLOB] [-c|--splice INSERTION] [-f|--default EXT|-m|--modify EXT|-a|--add EXT] [--] FILENAME [DEFAULT-EXT] [-?|-h|--help]'
 }
 printUsage()
 {
@@ -43,8 +44,10 @@ modifications:
 			INSERTION is inserted at the end of the file name,
 			before the extension(s). If you want to prepend an EXT,
 			use --splice .EXT
-    --unprefix PREFIX	Remove PREFIX from the beginning of the file name.
-    --unsuffix SUFFIX	Remove SUFFIX from the end of the file name.
+    --unprefix PREFIX-GLOB
+			Remove PREFIX-GLOB from the beginning of the file name.
+    --unsuffix SUFFIX-GLOB
+			Remove SUFFIX-GLOB from the end of the file name.
     --default|-f EXT	Append EXT to FILENAME if it doesn't have one yet.
     --modify|-m EXT	Change any existing file extension to EXT.
     --add|-a EXT	Append EXT to the existing file extension.
@@ -63,8 +66,8 @@ output=
 targetDirspec=
 targetName=
 insertion=
-prefix=
-suffix=
+prefixGlob=
+suffixGlob=
 defaultExtension=
 addExtension=
 while [ $# -ne 0 ]
@@ -79,8 +82,8 @@ do
 	--split|-s)	shift; output=split;;
 	--split-all|-3)	shift; output=splitall;;
 	--splice|-c)	shift; insertion="${1?}"; shift; output=asIs; actions+=(splice);;
-	--unprefix)	shift; prefix="${1:?}"; shift; : ${output:=asIs}; actions+=(unprefix);;
-	--unsuffix)	shift; suffix="${1:?}"; shift; : ${output:=asIs}; actions+=(unsuffix);;
+	--unprefix)	shift; prefixGlob="${1:?}"; shift; : ${output:=asIs}; actions+=(unprefix);;
+	--unsuffix)	shift; suffixGlob="${1:?}"; shift; : ${output:=asIs}; actions+=(unsuffix);;
 	--default|-f)	shift; defaultExtension="${1:?}"; shift; : ${output:=asIs}; actions+=(defaultExtension);;
 	--modify|-m)	shift; defaultExtension="${1:?}"; shift; : ${output:=asIs}; actions+=(modifyExtension);;
 	--add|-a)	shift; addExtension="${1:?}"; shift; : ${output:=asIs}; actions+=(addExtension);;
@@ -145,12 +148,12 @@ splice()
 
 unprefix()
 {
-    name="${name#"$prefix"}"
+    name="${name#$prefixGlob}"
 }
 
 unsuffix()
 {
-    name="${name%"$suffix"}"
+    name="${name%$suffixGlob}"
 }
 
 defaultExtension()
