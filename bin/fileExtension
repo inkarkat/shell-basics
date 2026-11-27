@@ -5,7 +5,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-1|--single] [--recognize ADDENDUM-GLOB] [-d|--strip|-s|--split|-3|--split-all] [-n|--rename NEWNAME] [-o|--rebase TARGETDIR|-b|--basename|--addendum] [--unprefix PREFIX-GLOB] [--unsuffix SUFFIX-GLOB] [-c|--splice INSERTION] [-f|--default EXT|-m|--modify EXT|-a|--add EXT] [--] FILE [DEFAULT-EXT] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[-1|--single] [--recognize ADDENDUM-GLOB] [-d|--strip|-s|--split|-3|--split-all|--split-addendum] [-n|--rename NEWNAME] [-o|--rebase TARGETDIR|-b|--basename|--addendum] [--unprefix PREFIX-GLOB] [--unsuffix SUFFIX-GLOB] [-c|--splice INSERTION] [-f|--default EXT|-m|--modify EXT|-a|--add EXT] [--] FILE [DEFAULT-EXT] [-?|-h|--help]'
 }
 printUsage()
 {
@@ -38,6 +38,8 @@ HELPDESCRIPTION
 			printed on separate lines, e.g. for parsing via read.
     --split-all|-3	Path (. if none), name, and extension [and addendum] are
 			printed on separate lines.
+    --split-addendum	Both (path +) name + extension and addendum are
+			printed on separate lines, e.g. for parsing via read.
 The following options can be used alone or combined with one of the above output
 modifications:
     --rename|-n NEWNAME	Change the name part of FILE to NEWNAME.
@@ -92,6 +94,8 @@ do
 	--rebase|-o)	shift; targetDirspec="${1:?}"; shift; : ${output:=asIs}; actions+=(rebase);;
 	--split|-s)	shift; output=split;;
 	--split-all|-3)	shift; output=splitall;;
+	--split-addendum)
+			shift; output=splitAddendum;;
 	--splice|-c)	shift; insertion="${1?}"; shift; output=asIs; actions+=(splice);;
 	--unprefix)	shift; prefixGlob="${1:?}"; shift; : ${output:=asIs}; actions+=(unprefix);;
 	--unsuffix)	shift; suffixGlob="${1:?}"; shift; : ${output:=asIs}; actions+=(unsuffix);;
@@ -217,5 +221,7 @@ case "${output:-ext}" in
     splitall)	printf '%s\n%s\n%s\n' "$(dirname -- "$name")" "$(basename -- "$name")" "$ext"
 		[ -z "$addendumGlob" ] || printf '%s\n' "$addendum"
 		;;
+    splitAddendum)
+		printf '%s\n%s\n' "${name}${ext:+.}$ext" "$addendum";;
     *)          printf >&2 'ASSERT: Invalid output: %s\n' "$output"; exit 2;;
 esac
