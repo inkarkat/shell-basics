@@ -5,8 +5,8 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" "[-d|--directories|-D|--exclude-directories] [-s|--subpath] [-l|--files-matching|-1|--first-matching|-u|--unique-match|-L|--files-not-matching] ['GLOB' ...] -- FILESPEC [...] [-?|-h|--help]"
-    printf 'Usage: %q %s\n' "$(basename "$1")" "[...] 'GLOB' FILESPEC [...] [-?|-h|--help]"
+    printf 'Usage: %q %s\n' "$(basename "$1")" "[-d|--directories|-D|--exclude-directories] [-s|--subpath] [-l|--files-matching|-1|--first-matching|-u|--unique-match|-L|--files-not-matching] ['GLOB' ...] -- FILE [...] [-?|-h|--help]"
+    printf 'Usage: %q %s\n' "$(basename "$1")" "[...] 'GLOB' FILE [...] [-?|-h|--help]"
     echo
     printf 'Usage: %q %s\n' "$(basename "$1")" "-v|--values [-l|--print-matching|-1|--first-matching|-u|--unique-match|-L|--print-not-matching] ['GLOB' ...] -- VALUE [...]"
     printf 'Usage: %q %s\n' "$(basename "$1")" "-v|--values [...] 'GLOB' VALUE [...]"
@@ -24,7 +24,7 @@ printLongUsage()
     # It is printed to stdout to allow paging with 'more'.
     cat <<HELPDESCRIPTION
 Test whether (any of) the passed (anchored, extended) GLOB(s) match either the
-path or just the filename of the passed FILESPEC(s).
+path or just the filename of the passed FILE(s).
 HELPDESCRIPTION
     echo
     printShortUsage "$1"
@@ -36,6 +36,11 @@ HELPDESCRIPTION
 			Only match actual files, not directories.
     --subpath|-s	Also match subpaths (e.g. bar/file in foo/bar/file) in
 			addition to the full passed path.
+    --files-matching|-l	Also print the files.
+    --first-matching|-1	Only print the first matching FILE.
+    --unique-match|-u	Only succeed and print the FILE if it is the sole match.
+    --print-not-matching|-L
+			Print those FILE(s) that do not match.
     --values|-v		Only perform a full match on the passed VALUE(s), don't
 			consider the filename, directories, or subpaths. * isn't
 			limited to single path components, ** the same as *.
@@ -47,7 +52,7 @@ SEE ALSO:
 
 EXIT STATUS:
     0	(At least one) match.
-	No GLOB (but existing FILESPEC(s)) is passed.
+	No GLOB (but existing FILE(s)) is passed.
     1	No matches / unique match.
 HELPTEXT
 }
@@ -133,7 +138,7 @@ uniqueMatch=
 printUniqueMatch()
 {
     if [ -n "$uniqueMatch" ]; then
-	printf "%s\\n" "$uniqueMatch"
+	printf '%s\n' "$uniqueMatch"
 	exit 0
     fi
 }
@@ -172,7 +177,7 @@ handleResult()
 
 status=1
 if [ ${#globs[@]} -eq 0 ]; then
-    # No GLOBs to match. Check that at least one FILESPEC is given and exists as
+    # No GLOBs to match. Check that at least one FILE is given and exists as
     # a file (and isn't just an unmatched glob).
     if [ $# -eq 0 ]; then
 	exit 2  # No FILESPECs to match.
