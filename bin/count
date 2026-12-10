@@ -4,14 +4,83 @@ set -o pipefail
 : ${COUNT_COMMAND_JOINER=;}
 : ${COUNT_EXEC_END=;}
 
+getShortUsage()
+{
+    local usageSep
+    [ $# -gt 0 ] || set -- ''
+    while [ $# -gt 0 ]
+    do
+	local hadTopic=
+	case "$1" in
+	    ''|compare)
+		printf %s "${usageSep}${hadTopic:+ }" '--greater|--smaller|-lt|-le|-eq|-ne|-ge|-gt N'; hadTopic=t;;&
+	    ''|what)
+		printf %s "${usageSep}${hadTopic:+ }" '-b|--bytes|-m|--chars|-l|--lines|-w|--words'; hadTopic=t;;&
+	    ''|output)
+		printf %s "${usageSep}${hadTopic:+ }" '[-p|--print|-t|--tee]'; hadTopic=t;;&
+	    ''|command)
+		printf %s "${usageSep}${hadTopic:+ }" "-c|--command \"COMMANDLINE\" [-c ...] | --exec SIMPLECOMMAND [...] $COUNT_EXEC_END [--exec ...]"; hadTopic=t;;&
+	    *)  [ "$hadTopic" ] || { echo "ERROR: Unknown short usage topic \"$1\"!" >&2; return 2; };;
+	esac
+	shift; usageSep=' '
+    done
+}
+getLongUsage()
+{
+    [ $# -gt 0 ] || set -- ''
+    while [ $# -gt 0 ]
+    do
+	local topic="$1"; shift
+	local hadTopic=
+	case "$topic" in
+	    ''|compare)
+		cat <<HELPTEXT
+    --greater|-g|--smaller|-s|-lt|-le|-eq|-ne|-ge|-gt N
+			Compare the count to N.
+HELPTEXT
+		hadTopic=t
+		;;&
+	    ''|what)
+		cat <<HELPTEXT
+    --bytes|-b		Count bytes.
+    --chars|-m		Count characters.
+    --lines|-l		Count newlines (default).
+    --words|-w		Count words.
+HELPTEXT
+		hadTopic=t
+		;;&
+	    ''|output)
+		cat <<HELPTEXT
+    --print|-p		Output the input if the comparison succeeds; suppress
+			the input if not.
+    --tee|-t		Forward all input as output (regardless of the result of
+			the comparision).
+HELPTEXT
+		hadTopic=t
+		;;&
+	    ''|command)
+		cat <<HELPTEXT
+    --command|-c CMD	Execute CMD as a command-line.
+    --exec CMD [...] $COUNT_EXEC_END	Execute CMD; all following arguments are taken to be
+			arguments to the CMD until an argument consisting of '${COUNT_EXEC_END}'
+			is encountered.
+HELPTEXT
+		hadTopic=t
+		;;&
+	    *)  [ "$hadTopic" ] || { echo "ERROR: Unknown long usage topic \"$topic\"!" >&2; return 2; };;
+	esac
+    done
+}
+
 printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '-g|--greater|-s|--smaller|-lt|-le|-eq|-ne|-ge|-gt N -b|--bytes|-m|--chars|-l|--lines|-w|--words [-p|--print|-t|--tee] [--] FILE [...] [-?|-h|--help]'
-    printf 'Usage: cat FILE [...] | %q %s\n' "$(basename "$1")" '-g|--greater|-s|--smaller|-lt|-le|-eq|-ne|-ge|-gt N [...] -'
+    printf 'Usage: %q %s\n' "$(basename "$1")" "$(getShortUsage compare what output) [-?|-h|--help] ..."
     echo
-    printf 'Usage: %q %s\n' "$(basename "$1")" "-g|--greater|-s|--smaller|-lt|-le|-eq|-ne|-ge|-gt N [...] -c|--command \"COMMANDLINE\" [-c ...] | --exec SIMPLECOMMAND [...] $COUNT_EXEC_END [--exec ...] [-?|-h|--help]"
+    printf 'Usage: %q %s\n' "$(basename "$1")" "... [--] FILE [...]"
+    printf 'Usage: cat FILE [...] | %q %s\n' "$(basename "$1")" '... -'
+    printf 'Usage: %q %s\n' "$(basename "$1")" "... $(getShortUsage command)"
 }
 printUsage()
 {
@@ -31,19 +100,8 @@ HELPDESCRIPTION
     echo
     printShortUsage "$1"
     echo
+    getLongUsage ''
     cat <<HELPTEXT
-    --bytes|-b		Count bytes.
-    --chars|-m		Count characters.
-    --lines|-l		Count newlines (default).
-    --words|-w		Count words.
-    --print|-p		Output the input if the comparison succeeds; suppress
-			the input if not.
-    --tee|-t		Forward all input as output (regardless of the result of
-			the comparision).
-    --command|-c CMD	Execute CMD as a command-line.
-    --exec CMD [...] $COUNT_EXEC_END	Execute CMD; all following arguments are taken to be
-			arguments to the CMD until an argument consisting of '${COUNT_EXEC_END}'
-			is encountered.
 EXIT STATUS:
     0	Complete success.
     1	The comparison failed.
@@ -58,27 +116,60 @@ counter=getCount
 postAction=
 typeset -a wcArg=(--lines)
 commands=
+option() { :; }
+parameter() { :; }
+parameterToSep() { :; }
+argCount() { :; }
+endOfOptionsAndParameters() { :; }
+noUnderstand() { :; }
+typeset -A understandsSubtopics=()
+isUnderstandSubtopic() {
+    [ $# -gt 0 -a ${#understandsSubtopics[@]} -gt 0 ] || return 0
+    local subtopic; for subtopic
+    do
+	[ "${understandsSubtopics["$subtopic"]}" ] && return 0
+    done
+    return 1
+}
 while [ $# -ne 0 ]
 do
     case "$1" in
 	--help|-h|-\?)	shift; printLongUsage "$0"; exit 0;;
+	--get-short-usage)
+			shift; getShortUsage "$@"; exit $?;;
+	--get-long-usage)
+			shift; getLongUsage "$@"; exit $?;;
+	--understand-for)
+			shift; understandsSubtopics["$1"]=t; shift;;
+	--understands)	shift
+			option() { isUnderstandSubtopic "$@" || exit 1; printf 1; exit 0; }
+			parameter() { isUnderstandSubtopic "$@" || exit 1; printf 2; exit 0; }
+			parameterToSep() { argCount "$@"; }
+			argCount() { local argCount="${1:?}"; shift; isUnderstandSubtopic "$@" || exit 1; printf $argCount; exit 0; }
+			endOfOptionsAndParameters() { exit 99; }
+			noUnderstand() { exit 1; }
+			;;
+	# TODO: Put option TOPIC and parameter TOPIC at the end of each --option / --parameter VALUE parsing (i.e. after error handling, but before any mutation). For --exec, use originalArgNum=$#; shift [...] argCount $((originalArgNum - $#)) TOPIC. For parsing into a parameters array, use parameterToSep ${#parameters[@]} TOPIC.
+
 	--bytes|--chars|-m|--lines|-l|--words|-w)
-			wcArg=("$1"); shift;;
-	-b)		shift; wcArg=(--bytes);;
-	--greater|-g)	shift; num="${1:?}"; shift; compareOp=-gt;;
-	--smaller|-s)	shift; num="${1:?}"; shift; compareOp=-lt;;
+			wcArg=("$1"); shift; option what;;
+	-b)		shift; wcArg=(--bytes); option what;;
+	--greater)	shift; num="${1:?}"; shift; compareOp=-gt; parameter compare;;
+	--smaller)	shift; num="${1:?}"; shift; compareOp=-lt; parameter compare;;
 	-lt|-le|-eq|-ne|-ge|-gt)
-			compareOp="$1"; shift; num="${1:?}"; shift;;
+			compareOp="$1"; shift; num="${1:?}"; shift; parameter compare;;
 	--print|-p)	shift
 			counter=getPrintedCount
 			postAction=printInput
+			option output
 			;;
 	--tee|-t)	shift
 			counter=getTeedCount
+			option output
 			exec 3>&1
 			;;
-	--command|-c)	shift; commands+="${commands:+ $COUNT_COMMAND_JOINER }$1"; shift;;
-	--exec)		shift
+	--command|-c)	shift; commands+="${commands:+ $COUNT_COMMAND_JOINER }$1"; shift; parameter command;;
+	--exec)		originalArgNum=$#; shift
 			cmd=
 			while [ $# -gt 0 -a "$1" != "$COUNT_EXEC_END" ]
 			do
@@ -92,11 +183,12 @@ do
 			fi >&2
 			shift
 			commands+="${commands:+ $COUNT_COMMAND_JOINER }${cmd}"
+			argCount $((originalArgNum - $#)) command
 			;;
-	--)		shift; break;;
-	-)		break;; # For supporting special - FILE without prior --
-	-*)		{ echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
-	*)		break;;
+	--)		endOfOptionsAndParameters; shift; break;;
+	-)		endOfOptionsAndParameters; break;; # For supporting special - FILE without prior --
+	-*)		noUnderstand; { echo "ERROR: Unknown option \"$1\"!"; echo; printUsage "$0"; } >&2; exit 2;;
+	*)		endOfOptionsAndParameters; break;;
     esac
 done
 if [ -z "$num" ]; then
