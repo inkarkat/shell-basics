@@ -13,7 +13,7 @@ getShortUsage()
 	local hadTopic=
 	case "$1" in
 	    ''|compare)
-		printf %s "${usageSep}${hadTopic:+ }" '-g|--greater|-s|--smaller|-lt|-le|-eq|-ne|-ge|-gt N'; hadTopic=t;;&
+		printf %s "${usageSep}${hadTopic:+ }" '--greater|--smaller|-lt|-le|-eq|-ne|-ge|-gt N'; hadTopic=t;;&
 	    ''|what)
 		printf %s "${usageSep}${hadTopic:+ }" '-b|--bytes|-m|--chars|-l|--lines|-w|--words'; hadTopic=t;;&
 	    ''|output)
@@ -154,8 +154,8 @@ do
 	--bytes|--chars|-m|--lines|-l|--words|-w)
 			wcArg=("$1"); shift; option what;;
 	-b)		shift; wcArg=(--bytes); option what;;
-	--greater|-g)	shift; num="${1:?}"; shift; compareOp=-gt; parameter compare;;
-	--smaller|-s)	shift; num="${1:?}"; shift; compareOp=-lt; parameter compare;;
+	--greater)	shift; num="${1:?}"; shift; compareOp=-gt; parameter compare;;
+	--smaller)	shift; num="${1:?}"; shift; compareOp=-lt; parameter compare;;
 	-lt|-le|-eq|-ne|-ge|-gt)
 			compareOp="$1"; shift; num="${1:?}"; shift; parameter compare;;
 	--print|-p)	shift
