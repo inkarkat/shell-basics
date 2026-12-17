@@ -40,7 +40,8 @@ HELPDESCRIPTION
 			printed on separate lines.
     --split-addendum	Both (path +) name + extension and addendum are
 			printed on separate lines, e.g. for parsing via read.
-The following options can be used alone or combined with one of the above output
+The following options can be used alone (and then switch the output from just
+the extension to the entire FILE) or combined with one of the above output
 modifications:
     --rename|-n NEWNAME	Change the name part of FILE to NEWNAME.
     --rebase|-o TARGETDIR
