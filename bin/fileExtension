@@ -5,7 +5,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-1|--single] [--recognize-addendum ADDENDUM-GLOB] [-d|--strip|-s|--split|-3|--split-all|--split-addendum] [-n|--rename NEWNAME] [-o|--rebase TARGETDIR|-b|--basename|-p|--parent-and-basename|--addendum] [--unprefix PREFIX-GLOB] [--unsuffix SUFFIX-GLOB] [-c|--splice INSERTION] [-f|--default EXT|-m|--modify EXT|-a|--add EXT] [--] FILE [DEFAULT-EXT] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[-1|--single] [--recognize-addendum ADDENDUM-GLOB] [-d|--strip|-s|--split|-3|--split-all|--split-addendum] [-n|--rename NEWNAME] [-o|--rebase TARGETDIR|-b|--basename|-p|--parent-and-basename|--addendum] [--unprefix PREFIX-GLOB] [--unsuffix SUFFIX-GLOB] [--unprefix-path PREFIX-GLOB] [--unsuffix-path SUFFIX-GLOB] [-c|--splice INSERTION] [-f|--default EXT|-m|--modify EXT|-a|--add EXT] [--] FILE [DEFAULT-EXT] [-?|-h|--help]'
 }
 printUsage()
 {
@@ -62,6 +62,10 @@ modifications:
 			Remove PREFIX-GLOB from the beginning of the file name.
     --unsuffix SUFFIX-GLOB
 			Remove SUFFIX-GLOB from the end of the file name.
+    --unprefix-path PREFIX-GLOB
+			Remove PREFIX-GLOB from the beginning of the path.
+    --unsuffix -pathSUFFIX-GLOB
+			Remove SUFFIX-GLOB from the end of the path.
     --default|-f EXT	Append EXT to FILE if it doesn't have one yet.
     --modify|-m EXT	Change any existing file extension to EXT.
     --add|-a EXT	Append EXT to the existing file extension.
@@ -80,8 +84,10 @@ output=
 targetDirspec=
 targetName=
 insertion=
-prefixGlob=
-suffixGlob=
+namePrefixGlob=
+nameSuffixGlob=
+pathPrefixGlob=
+pathSuffixGlob=
 defaultExtension=
 addExtension=
 addendumGlob=
@@ -104,8 +110,12 @@ do
 	--split-addendum)
 			shift; output=splitAddendum;;
 	--splice|-c)	shift; insertion="${1?}"; shift; output=asIs; actions+=(splice);;
-	--unprefix)	shift; prefixGlob="${1:?}"; shift; : ${output:=asIs}; actions+=(unprefix);;
-	--unsuffix)	shift; suffixGlob="${1:?}"; shift; : ${output:=asIs}; actions+=(unsuffix);;
+	--unprefix)	shift; namePrefixGlob="${1:?}"; shift; : ${output:=asIs}; actions+=(unprefixName);;
+	--unsuffix)	shift; nameSuffixGlob="${1:?}"; shift; : ${output:=asIs}; actions+=(unsuffixName);;
+	--unprefix-path)
+			shift; pathPrefixGlob="${1:?}"; shift; : ${output:=asIs}; actions+=(unprefixPath);;
+	--unsuffix-path)
+			shift; pathSuffixGlob="${1:?}"; shift; : ${output:=asIs}; actions+=(unsuffixPath);;
 	--default|-f)	shift; defaultExtension="${1:?}"; shift; : ${output:=asIs}; actions+=(defaultExtension);;
 	--modify|-m)	shift; defaultExtension="${1:?}"; shift; : ${output:=asIs}; actions+=(modifyExtension);;
 	--add|-a)	shift; addExtension="${1:?}"; shift; : ${output:=asIs}; actions+=(addExtension);;
@@ -204,14 +214,24 @@ splice()
     name="${name}${insertion}"
 }
 
-unprefix()
+unprefixName()
 {
-    name="${name##$prefixGlob}"
+    name="${name##$namePrefixGlob}"
 }
 
-unsuffix()
+unsuffixName()
 {
-    name="${name%%$suffixGlob}"
+    name="${name%%$nameSuffixGlob}"
+}
+
+unprefixPath()
+{
+    dir="${dir##$pathPrefixGlob}"
+}
+
+unsuffixPath()
+{
+    dir="${dir%%$pathSuffixGlob}"
 }
 
 defaultExtension()
