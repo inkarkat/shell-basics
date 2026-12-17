@@ -5,7 +5,7 @@ printShortUsage()
 {
     # Note: short followed by long option; if the user knows the short one, she can
     # skim the long one.
-    printf 'Usage: %q %s\n' "$(basename "$1")" '[-1|--single] [--recognize ADDENDUM-GLOB] [-d|--strip|-s|--split|-3|--split-all|--split-addendum] [-n|--rename NEWNAME] [-o|--rebase TARGETDIR|-b|--basename|--addendum] [--unprefix PREFIX-GLOB] [--unsuffix SUFFIX-GLOB] [-c|--splice INSERTION] [-f|--default EXT|-m|--modify EXT|-a|--add EXT] [--] FILE [DEFAULT-EXT] [-?|-h|--help]'
+    printf 'Usage: %q %s\n' "$(basename "$1")" '[-1|--single] [--recognize-addendum ADDENDUM-GLOB] [-d|--strip|-s|--split|-3|--split-all|--split-addendum] [-n|--rename NEWNAME] [-o|--rebase TARGETDIR|-b|--basename|-p|--parent-and-basename|--addendum] [--unprefix PREFIX-GLOB] [--unsuffix SUFFIX-GLOB] [--unprefix-path PREFIX-GLOB] [--unsuffix-path SUFFIX-GLOB] [-c|--splice INSERTION] [-f|--default EXT|-m|--modify EXT|-a|--add EXT] [--] FILE [DEFAULT-EXT] [-?|-h|--help]'
 }
 printUsage()
 {
@@ -27,7 +27,7 @@ HELPDESCRIPTION
     cat <<HELPTEXT
     --single|-1		Just parse a single .extension (instead of a maximum of
 			three).
-    --recognize ADDENDUM-GLOB
+    --recognize-addendum ADDENDUM-GLOB
 			Parse an optional addendum that matches GLOB at the very
 			end (i.e. after the extension) of FILE. Unlike
 			--unsuffix, this is done to FILE's full filespec, not
@@ -40,13 +40,18 @@ HELPDESCRIPTION
 			printed on separate lines.
     --split-addendum	Both (path +) name + extension and addendum are
 			printed on separate lines, e.g. for parsing via read.
-The following options can be used alone or combined with one of the above output
+The following options can be used alone (and then switch the output from just
+the extension to the entire FILE) or combined with one of the above output
 modifications:
     --rename|-n NEWNAME	Change the name part of FILE to NEWNAME.
     --rebase|-o TARGETDIR
 			Change the directory part of FILE to TARGETDIR.
     --basename|-b	Both path and extension are removed; the bare name
 			without path and extension is printed.
+    --parent-and-basename|-p
+			Only the parent directory is kept from the path (if
+			there's any); the extension is removed; that parent dir
+			and the bare name without extension is printed.
     --addendum		Path, file name, and extension are removed; only a
 			trailing match of ADDENDUM-GLOB is printed.
     --splice|-c	INSERTION
@@ -57,6 +62,10 @@ modifications:
 			Remove PREFIX-GLOB from the beginning of the file name.
     --unsuffix SUFFIX-GLOB
 			Remove SUFFIX-GLOB from the end of the file name.
+    --unprefix-path PREFIX-GLOB
+			Remove PREFIX-GLOB from the beginning of the path.
+    --unsuffix -pathSUFFIX-GLOB
+			Remove SUFFIX-GLOB from the end of the path.
     --default|-f EXT	Append EXT to FILE if it doesn't have one yet.
     --modify|-m EXT	Change any existing file extension to EXT.
     --add|-a EXT	Append EXT to the existing file extension.
@@ -75,8 +84,10 @@ output=
 targetDirspec=
 targetName=
 insertion=
-prefixGlob=
-suffixGlob=
+namePrefixGlob=
+nameSuffixGlob=
+pathPrefixGlob=
+pathSuffixGlob=
 defaultExtension=
 addExtension=
 addendumGlob=
@@ -89,6 +100,8 @@ do
 			shift; addendumGlob="${1:?}"; shift;;
 	--strip|-d)	shift; output=strip;;
 	--basename|-b)	shift; output=strip; actions+=(keepBasename);;
+	--parent-and-basename|-p)
+			shift; output=strip; actions+=(keepParentAndBasename);;
 	--addendum)	shift; output=strip; actions+=(keepAddendum);;
 	--rename|-n)	shift; targetName="${1:?}"; shift; : ${output:=asIs}; actions+=(rename);;
 	--rebase|-o)	shift; targetDirspec="${1:?}"; shift; : ${output:=asIs}; actions+=(rebase);;
@@ -97,8 +110,12 @@ do
 	--split-addendum)
 			shift; output=splitAddendum;;
 	--splice|-c)	shift; insertion="${1?}"; shift; output=asIs; actions+=(splice);;
-	--unprefix)	shift; prefixGlob="${1:?}"; shift; : ${output:=asIs}; actions+=(unprefix);;
-	--unsuffix)	shift; suffixGlob="${1:?}"; shift; : ${output:=asIs}; actions+=(unsuffix);;
+	--unprefix)	shift; namePrefixGlob="${1:?}"; shift; : ${output:=asIs}; actions+=(unprefixName);;
+	--unsuffix)	shift; nameSuffixGlob="${1:?}"; shift; : ${output:=asIs}; actions+=(unsuffixName);;
+	--unprefix-path)
+			shift; pathPrefixGlob="${1:?}"; shift; : ${output:=asIs}; actions+=(unprefixPath);;
+	--unsuffix-path)
+			shift; pathSuffixGlob="${1:?}"; shift; : ${output:=asIs}; actions+=(unsuffixPath);;
 	--default|-f)	shift; defaultExtension="${1:?}"; shift; : ${output:=asIs}; actions+=(defaultExtension);;
 	--modify|-m)	shift; defaultExtension="${1:?}"; shift; : ${output:=asIs}; actions+=(modifyExtension);;
 	--add|-a)	shift; addExtension="${1:?}"; shift; : ${output:=asIs}; actions+=(addExtension);;
@@ -137,10 +154,12 @@ then
 fi
 
 # Handle at most three file extensions with each having a maximum of 10
-# characters (to avoid false positives as in "invoice Mr. Flabberwocky.txt").
-if [[ ! "$isSingle" && "$filename" =~ ^(.*)\.([[:alnum:]]{1,10}\.[[:alnum:]]{1,10}\.[[:alnum:]]{1,10})$ ]] ||
-    [[ ! "$isSingle" && "$filename" =~ ^(.*)\.([[:alnum:]]{1,10}\.[[:alnum:]]{1,10})$ ]] ||
-    [[ "$filename" =~ ^(.*)\.([[:alnum:]]{1,10})$ ]]; then
+# alphanumeric characters (to avoid false positives as in "invoice Mr. Foo.txt"
+# or "ramblings...txt").
+if [[ ! "$isSingle" && "$filename" =~ ^(.*[^/])\.([[:alnum:]]{1,10}\.[[:alnum:]]{1,10}\.[[:alnum:]]{1,10})$ ]] \
+    || [[ ! "$isSingle" && "$filename" =~ ^(.*[^/])\.([[:alnum:]]{1,10}\.[[:alnum:]]{1,10})$ ]] \
+    || [[ "$filename" =~ ^(.*[^/])\.([[:alnum:]]{1,10})$ ]]
+then
     name="${BASH_REMATCH[1]}"
     ext="${BASH_REMATCH[2]}"
 else
@@ -148,6 +167,11 @@ else
     ext="$defaultExtension"
 fi
 
+dir=''
+if [[ "$name" = */* ]]; then
+    dir="$(dirname -- "$name")"
+    name="$(basename -- "$name")"
+fi
 
 rename()
 {
@@ -156,12 +180,20 @@ rename()
 
 rebase()
 {
-    name="${targetDirspec}/$(basename -- "$name")"
+    name="${targetDirspec}/${name}"
 }
 
 keepBasename()
 {
-    name="$(basename -- "$name")"
+    dir=''
+}
+
+keepParentAndBasename()
+{
+    # Drop a ./ parent.
+    [ "$dir" = '.' ] \
+	&& dir='' \
+	|| dir="$(basename -- "$dir")"
 }
 
 keepAddendum()
@@ -173,6 +205,7 @@ keepAddendum()
 	exit 2
     fi >&2
 
+    dir=''
     name="$addendum"
 }
 
@@ -181,14 +214,24 @@ splice()
     name="${name}${insertion}"
 }
 
-unprefix()
+unprefixName()
 {
-    name="${name#$prefixGlob}"
+    name="${name##$namePrefixGlob}"
 }
 
-unsuffix()
+unsuffixName()
 {
-    name="${name%$suffixGlob}"
+    name="${name%%$nameSuffixGlob}"
+}
+
+unprefixPath()
+{
+    dir="${dir##$pathPrefixGlob}"
+}
+
+unsuffixPath()
+{
+    dir="${dir%%$pathSuffixGlob}"
 }
 
 defaultExtension()
@@ -212,16 +255,16 @@ do
 done
 
 case "${output:-ext}" in
-    asIs)	printf '%s%s\n' "$name" "${ext:+.}$ext";;
+    asIs)	printf '%s%s%s\n' "${dir}${dir:+/}" "$name" "${ext:+.}$ext";;
     ext)	printf '%s\n' "$ext";;
-    strip)	printf '%s\n' "$name";;
-    split)	printf '%s\n%s\n' "$name" "$ext"
+    strip)	printf '%s%s\n' "${dir}${dir:+/}" "$name";;
+    split)	printf '%s%s\n%s\n' "${dir}${dir:+/}" "$name" "$ext"
 		[ -z "$addendumGlob" ] || printf '%s\n' "$addendum"
 		;;
-    splitall)	printf '%s\n%s\n%s\n' "$(dirname -- "$name")" "$(basename -- "$name")" "$ext"
+    splitall)	printf '%s\n%s\n%s\n' "$dir" "$name" "$ext"
 		[ -z "$addendumGlob" ] || printf '%s\n' "$addendum"
 		;;
     splitAddendum)
-		printf '%s\n%s\n' "${name}${ext:+.}$ext" "$addendum";;
+		printf '%s%s\n%s\n' "${dir}${dir:+/}" "${name}${ext:+.}$ext" "$addendum";;
     *)          printf >&2 'ASSERT: Invalid output: %s\n' "$output"; exit 2;;
 esac
