@@ -206,12 +206,12 @@ splice()
 
 unprefix()
 {
-    name="${name#$prefixGlob}"
+    name="${name##$prefixGlob}"
 }
 
 unsuffix()
 {
-    name="${name%$suffixGlob}"
+    name="${name%%$suffixGlob}"
 }
 
 defaultExtension()
