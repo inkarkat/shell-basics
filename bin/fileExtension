@@ -157,6 +157,11 @@ else
     ext="$defaultExtension"
 fi
 
+dir=''
+if [[ "$name" = */* ]]; then
+    dir="$(dirname -- "$name")"
+    name="$(basename -- "$name")"
+fi
 
 rename()
 {
@@ -165,20 +170,20 @@ rename()
 
 rebase()
 {
-    name="${targetDirspec}/$(basename -- "$name")"
+    name="${targetDirspec}/${name}"
 }
 
 keepBasename()
 {
-    name="$(basename -- "$name")"
+    dir=''
 }
 
 keepParentAndBasename()
 {
-    local dirspec="$(dirname -- "$name")"
-    local parent; [ "$dirspec" = '.' ] \
-	|| parent="$(basename -- "$dirspec")"
-    name="${parent}${parent:+/}$(basename -- "$name")"
+    # Drop a ./ parent.
+    [ "$dir" = '.' ] \
+	&& dir='' \
+	|| dir="$(basename -- "$dir")"
 }
 
 keepAddendum()
@@ -190,6 +195,7 @@ keepAddendum()
 	exit 2
     fi >&2
 
+    dir=''
     name="$addendum"
 }
 
@@ -229,16 +235,16 @@ do
 done
 
 case "${output:-ext}" in
-    asIs)	printf '%s%s\n' "$name" "${ext:+.}$ext";;
+    asIs)	printf '%s%s%s\n' "${dir}${dir:+/}" "$name" "${ext:+.}$ext";;
     ext)	printf '%s\n' "$ext";;
-    strip)	printf '%s\n' "$name";;
-    split)	printf '%s\n%s\n' "$name" "$ext"
+    strip)	printf '%s%s\n' "${dir}${dir:+/}" "$name";;
+    split)	printf '%s%s\n%s\n' "${dir}${dir:+/}" "$name" "$ext"
 		[ -z "$addendumGlob" ] || printf '%s\n' "$addendum"
 		;;
-    splitall)	printf '%s\n%s\n%s\n' "$(dirname -- "$name")" "$(basename -- "$name")" "$ext"
+    splitall)	printf '%s\n%s\n%s\n' "$dir" "$name" "$ext"
 		[ -z "$addendumGlob" ] || printf '%s\n' "$addendum"
 		;;
     splitAddendum)
-		printf '%s\n%s\n' "${name}${ext:+.}$ext" "$addendum";;
+		printf '%s%s\n%s\n' "${dir}${dir:+/}" "${name}${ext:+.}$ext" "$addendum";;
     *)          printf >&2 'ASSERT: Invalid output: %s\n' "$output"; exit 2;;
 esac
