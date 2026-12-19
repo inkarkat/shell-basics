@@ -35,7 +35,7 @@ getLongUsage()
 	case "$topic" in
 	    ''|compare)
 		cat <<HELPTEXT
-    --greater|-g|--smaller|-s|-lt|-le|-eq|-ne|-ge|-gt N
+    --greater|--smaller|-lt|-le|-eq|-ne|-ge|-gt N
 			Compare the count to N.
 HELPTEXT
 		hadTopic=t
@@ -192,7 +192,7 @@ do
     esac
 done
 if [ -z "$num" ]; then
-    echo 'ERROR: No number to compare against; pass -g|--greater|-s|--smaller|-lt|-le|-eq|-ne|-ge|-gt N'
+    echo 'ERROR: No number to compare against; pass --greater|--smaller|-lt|-le|-eq|-ne|-ge|-gt N'
     echo
     printUsage "$0"
     exit 2
